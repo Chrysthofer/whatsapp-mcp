@@ -295,6 +295,10 @@ func ensureMessageStoreSchema(db *sql.DB) error {
 	if err := ensureColumn(db, "chats", "last_read_time", "TIMESTAMP"); err != nil {
 		return fmt.Errorf("failed to ensure chats.last_read_time column: %w", err)
 	}
+	// Read-only fork: see event_time.go.
+	if err := ensureColumn(db, "chats", "last_event_time", "TIMESTAMP"); err != nil {
+		return fmt.Errorf("failed to ensure chats.last_event_time column: %w", err)
+	}
 	if err := ensureColumn(db, "messages", "deleted_at", "TIMESTAMP"); err != nil {
 		return fmt.Errorf("failed to ensure messages.deleted_at column: %w", err)
 	}
@@ -2110,6 +2114,11 @@ func handleMessage(client *whatsmeow.Client, messageStore *MessageStore, msg *ev
 	// (see StoreChat below). Bumping it here for every stanza let reactions
 	// and protocol messages float a chat to the top of list_chats — and, for
 	// inbound reactions, flag it unread — without any new message to show.
+	// Read-only fork: the stanza's time still goes to last_event_time, for the
+	// gap check (see event_time.go).
+	if err := messageStore.TouchChatEvent(chatJID, msgTimestamp); err != nil {
+		logger.Warnf("Failed to record chat event time: %v", err)
+	}
 	updateChatEphemeralSettingsFromProtocolMessage(messageStore, chatJID, msg.Message, msg.Info.Timestamp.Unix(), logger)
 	handleMessageRevoke(messageStore, msg.Message, chatJID, msg.Info.Timestamp.Unix(), logger)
 
@@ -3665,6 +3674,9 @@ func handleHistorySync(client *whatsmeow.Client, messageStore *MessageStore, his
 			if newest, ok := newestStorableHistoryTimestamp(messages); ok {
 				_ = messageStore.StoreChat(chatJID, name, newest)
 			}
+			// Read-only fork: the conversation's newest entry, stored or not,
+			// goes to last_event_time for the gap check (see event_time.go).
+			_ = messageStore.TouchChatEvent(chatJID, timestamp)
 			// Backfill read state only when WhatsApp explicitly reports unread
 			// metadata. Sparse history-sync chunks omit UnreadCount; the
 			// generated getter then returns 0 and would permanently mark the

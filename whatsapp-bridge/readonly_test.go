@@ -32,7 +32,8 @@ func TestReadOnlyBlocksWriteRoutes(t *testing.T) {
 
 func TestWebhooksOffByDefault(t *testing.T) {
 	t.Setenv("WEBHOOK_ENABLED", "")
+	t.Setenv("WEBHOOK_URL", "")
 	if webhooksEnabled() {
-		t.Error("webhooks are on with WEBHOOK_ENABLED unset; the read-only fork wants them off")
+		t.Error("webhooks are on with WEBHOOK_ENABLED and WEBHOOK_URL unset; the read-only fork wants them off")
 	}
 }
